@@ -1,6 +1,6 @@
 # dsh-plugin-agentmemhub-session
 
-DSH Host-only 插件：让 AgentMemHub 直写记忆稳定带上**写入方 DSH 会话的真实 ID**，不再依赖服务端“扫描最近活跃会话”的推断。
+DSH 插件（Host + Web 客户端）：让 AgentMemHub 直写记忆稳定带上**写入方 DSH 会话的真实 ID**，不再依赖服务端“扫描最近活跃会话”的推断；同时在左侧导航提供 **AgentMemHub 记忆** 面板，用于搜索、写入和检查状态。
 
 适用 DSH：`>=0.4.0-rc.1 <0.5.0-0`（`engines.dsh` 已声明）。Node：`>=20`。无运行时依赖、无额外常驻服务或端口。
 
@@ -12,6 +12,22 @@ DSH Host-only 插件：让 AgentMemHub 直写记忆稳定带上**写入方 DSH �
 | **C：包装工具（C2 独立 MCP 通道）** | 注册 `agentmemhub_memory_save` 工具，schema 不包含 `source_session_id`；执行时只从 `exec.agent.session.id` 取值，构造 `source_session_id = dsh:<id>` 后通过插件自有的 AgentMemHub stdio MCP 通道调用 `memory_save`。每次调用启动一个 MCP 子进程（逐行 JSON-RPC：`initialize` → `notifications/initialized` → `tools/call`），成功后回收；子进程继承取消/超时。 |
 
 默认 `mode: both`（A+C）：Skill 首选包装工具；若模型仍调用原生工具，A 的提示要求它传当前会话 ID 作为兜底。
+
+## 前端入口（Web 面板）
+
+启用插件后，DSH 左侧导航会新增一个全局入口图标 **AgentMemHub 记忆**（`sidebar.panellist`，id `agentmemhub`），点击后在中央主面板（`main`，key `agentmemhub`）打开面板：
+
+- **状态**：进入面板时自动调用 `memory_stats` 检查 AgentMemHub 引擎，可点「刷新」重新检查；顶部显示在线/未连接与状态摘要。
+- **搜索**：输入主题或问题，选择返回条数（5/8/15/30）与范围（全部/自有/外部投喂），调用 `memory_search` 做语义检索，结果以 AgentMemHub 返回的文本展示（可滚动复制）。
+- **写入**：填写内容、重要度、类型、过期天数、主题、项目根目录、标签与审计备注，调用 `memory_save` 写入。重复内容会按 AgentMemHub 的幂等错误返回，不会重复入库。
+
+面板通过同源 Host API 工作：`POST /dsh-plugin-agentmemhub-session/api`，请求体 `{"action":"status"|"search"|"save", ...}`。Host 端校验方法与同源（拒绝 `sec-fetch-site: cross-site`、Origin 与 Host 不一致的请求），限制请求体 1 MiB，并用 `AbortController` 在客户端断开时中断 MCP 子进程。
+
+面板与 Agent 工具共用插件自有的 AgentMemHub stdio MCP 通道，因此不依赖 8086 Web 服务是否在运行（AgentMemHub Web 服务关闭时面板仍可工作，只要 `mcpCommand` 配置正确）。
+
+> 面板写入由用户直接发起，不绑定 Agent 会话，也不发送 `source_session_id`；来源会话由 AgentMemHub 按其规则处理。Agent 通过 `agentmemhub_memory_save` 工具写入时仍自动绑定当前 DSH 会话。
+
+后续扩展搜索/写入/生命周期等功能时，可在 `main` 面板增加页签，并在 Host 的 `runAgentMemHubUiAction` 增加 action；Agent 工具和 UI 若要共享同一操作，应把逻辑放在 Host 方法中，让工具与 UI 都调用它。
 
 ### 为什么用自有 stdio 通道（C2）而不是内层 `ctx.tools.execute()`（C1）
 
@@ -63,7 +79,7 @@ DSH Host-only 插件：让 AgentMemHub 直写记忆稳定带上**写入方 DSH �
 | `memoryToolName` | `mcp__agentmemhub__memory_save` | A 提示中给出的原生工具名（原生回退时使用）；更换 MCP `serverName` 时同步修改。 |
 | `wrapperToolName` | `agentmemhub_memory_save` | 包装工具名，不能与 `memoryToolName` 相同。 |
 | `sectionOrder` | `3150` | 提示段顺序，位于 `MCP_SERVERS`（3100）之后。 |
-| `mcpCommand` | `''` | AgentMemHub 的 Python 可执行文件；包装工具启用时必须配置（仓库内的 patch 已填好本机路径）。 |
+| `mcpCommand` | `''` | AgentMemHub 的 Python 可执行文件；包装工具与前端面板使用时必须配置（仓库内的 patch 已填好本机路径）。 |
 | `mcpArgs` | `['-m','agentmemhub','mcp']` | stdio MCP 子进程参数。 |
 | `mcpCwd` | `''` | 子进程工作目录，建议设为 AgentMemHub 程序根，便于定位配置/数据目录。 |
 | `mcpEnv` | `{}` | 追加环境变量；插件始终额外设置 `PYTHONIOENCODING=utf-8` 与 `PYTHONUTF8=1`。 |
@@ -90,7 +106,7 @@ npm test
 npm run check
 ```
 
-测试覆盖：A 的多会话/缺失/非法 ID、`interpolate: false`、section 名称与顺序、卸载清理、并发不串值；C 的 schema 不含 `source_session_id`、伪造字段覆盖、`source_project` 透传与不自动填 `header.cwd`、无 Agent 拒绝、MCP 业务错误透传、工具未知/子进程启动失败/提前退出诊断、超时与取消回收、并发会话隔离、自定义工具名。`test/fake-mcp-server.mjs` 是一个逐行 JSON-RPC 的最小 stdio MCP 服务器，测试会真实启动它验证整个通道。
+测试覆盖：A 的多会话/缺失/非法 ID、`interpolate: false`、section 名称与顺序、卸载清理、并发不串值；C 的 schema 不含 `source_session_id`、伪造字段覆盖、`source_project` 透传与不自动填 `header.cwd`、无 Agent 拒绝、MCP 业务错误透传、工具未知/子进程启动失败/提前退出诊断、超时与取消回收、并发会话隔离、自定义工具名；前端入口的 sidebar/main 插槽注册、client locale 词典、Host API 的 status/search/save、表单字段透传、同源/方法/JSON 校验。`test/fake-mcp-server.mjs` 是一个逐行 JSON-RPC 的最小 stdio MCP 服务器，测试会真实启动它验证整个通道。
 
 ### 真实 DSH 会话
 
@@ -100,12 +116,13 @@ npm run check
    - `source_session_origin: "param"`；
    - `source_session_id: "dsh:<该会话 ID>"`。
 4. 并发两个 DSH 会话各保存一次，两条记录的 `source_session_id` 分别是各自会话 ID。
+5. 在 DSH 左侧导航点击 **AgentMemHub 记忆**，确认中央面板打开；等待状态显示已连接，搜索一个已知主题能返回结果，填写一条测试内容可写入（写入前确认接受生产库写入）。
 
 > 生产库测试写入请先确认可接受，或使用 AgentMemHub 的测试库/沙箱配置。本仓库的自动化测试不写生产库。
 
 ## 停用 / 回退
 
-- 在 **插件** 页停用或移除本插件，或把配置改为对应 mode；提示段与包装工具会随插件卸载被 Cordis 释放，新会话不再出现旧 ID。
+- 在 **插件** 页停用或移除本插件，或把配置改为对应 mode；提示段、包装工具、左侧入口与主面板会随插件卸载被 Cordis 释放，新会话不再出现旧 ID。
 - 原生 `memory_save` 始终保留，Skill 已写明原生回退规则；关闭插件后恢复“服务端推断或显式传环境变量”的旧行为。
 - 配置改动由 DSH 插件管理器/配置层管理，不直接手改 profile 的 `package.json` 或 `cordis.patch.yml`。
 
@@ -113,7 +130,8 @@ npm run check
 
 ```
 dsh-plugin-agentmemhub-session/
-├─ index.js                 # A + C 实现（零运行时依赖）
+├─ index.js                 # A + C2、Host API（零运行时依赖）
+├─ client.js                # 左侧入口 + 主面板（React 由 DSH 浏览器模块表提供）
 ├─ cordis.patch.yml
 ├─ package.json
 ├─ locale/{zh,en}.json
@@ -121,7 +139,10 @@ dsh-plugin-agentmemhub-session/
 ├─ README.md
 └─ test/
    ├─ session-context.test.mjs
-   └─ wrapper.test.mjs
+   ├─ wrapper.test.mjs
+   ├─ ui-api.test.mjs
+   ├─ client.test.mjs
+   └─ fake-mcp-server.mjs
 ```
 
-实现依据 DSH `0.4.0-rc.1` 的 `dsh-system-prompt`（`PromptSection.text` 动态求值、`section()`）、`dsh-tools`（`ToolDefinition` / `ToolRunContext`）、`dsh-mcp-client`（MCP 结果结构）、`dsh-experimental-auto-review`（Auto 预设的审查约束）与 AgentMemHub `agentmemhub/mcp_server.py` 的 stdio 逐行 JSON-RPC 协议。插件不导入任何 DSH 包，直接注册符合契约的 `ToolDefinition` 对象，因此无需依赖解析或构建步骤。
+实现依据 DSH `0.4.0-rc.1` 的 `dsh-system-prompt`（`PromptSection.text` 动态求值、`section()`）、`dsh-tools`（`ToolDefinition` / `ToolRunContext`）、`dsh-mcp-client`（MCP 结果结构）、`dsh-experimental-auto-review`（Auto 预设的审查约束）、DSH 客户端插槽（`sidebar.panellist` / `main`）与 AgentMemHub `agentmemhub/mcp_server.py` 的 stdio 逐行 JSON-RPC 协议。插件不导入任何 DSH 包，直接注册符合契约的 `ToolDefinition` 对象；客户端使用 `window.__ModuleLoader__.load` 懒加载工厂与主题 token，无需依赖解析或构建步骤。

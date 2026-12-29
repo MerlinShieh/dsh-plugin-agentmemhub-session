@@ -1,14 +1,15 @@
 {
   "name": "dsh-plugin-agentmemhub-session",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "DSH 会话上下文注入插件：把当前会话 ID 动态写入系统提示，并提供 agentmemhub_memory_save 包装工具自动绑定 source_session_id。DSH session-context plugin for AgentMemHub: injects the current session ID into the system prompt and exposes a wrapper save tool that binds source_session_id deterministically over its own stdio MCP channel.",
+  "description": "DSH AgentMemHub 插件：注入当前会话 ID，提供自动绑定来源的 agentmemhub_memory_save 工具，并在左侧导航与主面板提供记忆搜索、写入和状态检查。DSH AgentMemHub plugin: injects the current session ID, exposes a wrapper save tool that binds source_session_id, and adds a sidebar entry and main panel for memory search, writes and status.",
   "license": "MIT",
   "author": "MerlinShieh",
   "type": "module",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -16,6 +17,7 @@
   "icon": "./icon.svg",
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "locale",
     "icon.svg",
@@ -36,13 +38,22 @@
     "dsh": ">=0.4.0-rc.1 <0.5.0-0"
   },
   "scripts": {
-    "check": "node --check index.js",
+    "check": "node --check index.js && node --check client.js",
     "test": "node --test test/*.test.mjs"
   },
   "dsh": {
     "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
     }
   }
 }

@@ -38,6 +38,33 @@ rl.on('line', line => {
     const name = message.params?.name
     const args = message.params?.arguments ?? {}
     if (recordPath) fs.appendFileSync(recordPath, `${JSON.stringify({ name, args })}\n`, 'utf8')
+    if (name === 'memory_stats') {
+      send({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: { content: [{ type: 'text', text: '记忆索引可用（测试）：episodes=1, traces=2' }] },
+      })
+      return
+    }
+    if (name === 'memory_search') {
+      send({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              ok: true,
+              query: args.query,
+              topK: args.topK,
+              origin: args.origin ?? null,
+              has_note: Object.hasOwn(args, 'note'),
+            }),
+          }],
+        },
+      })
+      return
+    }
     if (name !== 'memory_save') {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `unknown tool: ${name}` } })
       return

@@ -27,6 +27,8 @@ const DEFAULT_SECTION_ORDER = 3150
 const DEFAULT_MCP_ARGS = Object.freeze(['-m', 'agentmemhub', 'mcp'])
 const DEFAULT_MCP_RAW_TOOL_NAME = 'memory_save'
 const DEFAULT_MCP_CALL_TIMEOUT_MS = 120000
+const WEB_API_PATH = '/dsh-plugin-agentmemhub-session/api'
+const MAX_WEB_BODY_BYTES = 1024 * 1024
 const SECTION_NAME = 'agentmemhub:session-context'
 const TOOL_NAME_PATTERN = /^[A-Za-z0-9_-]+$/
 const SESSION_ID_PATTERN = /^[A-Za-z0-9._:-]+$/
@@ -298,12 +300,15 @@ function normalizeInnerValue(value) {
 }
 
 /**
- * 通过插件自有的 AgentMemHub stdio MCP 通道调用一次 memory_save。
+ * 通过插件自有的 AgentMemHub stdio MCP 通道调用一次 MCP 工具。
  * 每次调用启动一个子进程，逐行 JSON-RPC（initialize → notifications/initialized → tools/call），
  * 取得结果或失败/取消/超时后立即回收子进程，不保留常驻连接。
  */
-export function callAgentMemHubMcpSave(rawConfig, payload, signal) {
+export function callAgentMemHubMcp(rawConfig, toolName, toolArgs, signal) {
   const config = resolveConfig(rawConfig)
+  if (typeof toolName !== 'string' || !TOOL_NAME_PATTERN.test(toolName)) {
+    return Promise.reject(new Error(`AgentMemHub MCP 工具名无效：${String(toolName)}`))
+  }
   if (!config.mcpCommand) {
     return Promise.reject(new Error('AgentMemHub MCP 通道未配置：请在插件配置中设置 mcpCommand（AgentMemHub 的 Python 可执行文件）。'))
   }
@@ -375,7 +380,7 @@ export function callAgentMemHubMcpSave(rawConfig, payload, signal) {
             jsonrpc: '2.0',
             id: 2,
             method: 'tools/call',
-            params: { name: config.mcpRawToolName, arguments: payload },
+            params: { name: toolName, arguments: isRecord(toolArgs) ? toolArgs : {} },
           })
         } catch (error) {
           finish(new Error(`向 AgentMemHub MCP 发送请求失败：${describeError(error)}`, { cause: error }))
@@ -389,9 +394,9 @@ export function callAgentMemHubMcpSave(rawConfig, payload, signal) {
           ? (typeof message.error.message === 'string' ? message.error.message : JSON.stringify(message.error))
           : String(message.error)
         if (/unknown tool|not found|UNKNOWN_TOOL/i.test(detail)) {
-          finish(new Error(`AgentMemHub MCP 工具 "${config.mcpRawToolName}" 未就绪：${detail}`))
+          finish(new Error(`AgentMemHub MCP 工具 "${toolName}" 未就绪：${detail}`))
         } else {
-          finish(new Error(`AgentMemHub MCP 工具 "${config.mcpRawToolName}" 调用失败：${detail}`))
+          finish(new Error(`AgentMemHub MCP 工具 "${toolName}" 调用失败：${detail}`))
         }
         return
       }
@@ -402,7 +407,7 @@ export function callAgentMemHubMcpSave(rawConfig, payload, signal) {
       }
       if (result.isError === true) {
         const text = extractTextBlocks(result.content)
-        finish(new Error(text || 'AgentMemHub memory_save 返回错误（未提供错误文本）'))
+        finish(new Error(text || `AgentMemHub MCP 工具 "${toolName}" 返回错误（未提供错误文本）`))
         return
       }
       finish(undefined, result)
@@ -453,6 +458,163 @@ export function callAgentMemHubMcpSave(rawConfig, payload, signal) {
       finish(new Error(`向 AgentMemHub MCP 发送 initialize 失败：${describeError(error)}`, { cause: error }))
     }
   })
+}
+
+/** 通过插件自有的 AgentMemHub stdio MCP 通道调用一次 memory_save（包装工具与应用共用）。 */
+export function callAgentMemHubMcpSave(rawConfig, payload, signal) {
+  const config = resolveConfig(rawConfig)
+  return callAgentMemHubMcp(config, config.mcpRawToolName, payload, signal)
+}
+
+/**
+ * 前端面板使用的统一操作：status / search / save。
+ * 与 Agent 工具共用同一条 stdio MCP 通道；面板写入不设置 source_session_id。
+ */
+export async function runAgentMemHubUiAction(rawConfig, action, payload, signal) {
+  const config = resolveConfig(rawConfig)
+  const input = isRecord(payload) ? payload : {}
+
+  if (action === 'status') {
+    const result = await callAgentMemHubMcp(config, 'memory_stats', {}, signal)
+    return { text: extractTextBlocks(result.content) }
+  }
+
+  if (action === 'search') {
+    const query = typeof input.query === 'string' ? input.query.trim() : ''
+    if (!query) throw new Error('请输入要搜索的关键词或问题')
+    if (query.length > 2000) throw new Error('搜索问题不能超过 2000 个字符')
+    const topK = input.topK === undefined ? 8 : input.topK
+    if (!Number.isInteger(topK) || topK < 1 || topK > 30) {
+      throw new Error('topK 必须是 1 到 30 之间的整数')
+    }
+    const origin = input.origin === undefined ? '' : input.origin
+    if (origin !== '' && origin !== 'native' && origin !== 'external') {
+      throw new Error('origin 只能是 native、external 或留空')
+    }
+    const args = { query, topK }
+    if (origin !== '') args.origin = origin
+    if (typeof input.note === 'string' && input.note.trim() !== '') args.note = input.note.trim()
+    const result = await callAgentMemHubMcp(config, 'memory_search', args, signal)
+    return { text: extractTextBlocks(result.content) }
+  }
+
+  if (action === 'save') {
+    validateWrapperArgs(input)
+    const args = buildMemoryPayload(input)
+    // 面板写入由用户直接发起，不属于某个 Agent 会话；不伪造来源会话，由 AgentMemHub 按其规则处理。
+    const result = await callAgentMemHubMcp(config, config.mcpRawToolName, args, signal)
+    return { text: extractTextBlocks(result.content) }
+  }
+
+  throw new Error(`未知操作：${String(action)}`)
+}
+
+function isTrustedWebRequest(req) {
+  if (req.headers['sec-fetch-site'] === 'cross-site') return false
+  const origin = req.headers.origin
+  if (origin === undefined) return true
+  const host = req.headers.host
+  if (typeof host !== 'string') return false
+  try {
+    return new URL(origin).host === host
+  } catch {
+    return false
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    const chunks = []
+    let size = 0
+    let done = false
+    req.on('data', (chunk) => {
+      if (done) return
+      size += chunk.length
+      if (size > MAX_WEB_BODY_BYTES) {
+        done = true
+        resolve({ ok: false, status: 413, error: '请求体过大' })
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (done) return
+      done = true
+      const raw = Buffer.concat(chunks).toString('utf8')
+      if (raw.trim() === '') {
+        resolve({ ok: false, status: 400, error: '请求体为空' })
+        return
+      }
+      try {
+        resolve({ ok: true, value: JSON.parse(raw) })
+      } catch {
+        resolve({ ok: false, status: 400, error: '请求体不是合法 JSON' })
+      }
+    })
+    req.on('error', () => {
+      if (done) return
+      done = true
+      resolve({ ok: false, status: 400, error: '读取请求体失败' })
+    })
+  })
+}
+
+function sendJsonResponse(res, status, body) {
+  if (res.headersSent || res.writableEnded || res.destroyed) return
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  })
+  res.end(JSON.stringify(body))
+}
+
+function statusForUiError(message) {
+  if (/MCP 通道未配置/.test(message)) return 503
+  if (/超时/.test(message)) return 504
+  if (/^(content|importance|tags|type|topic|supersedes|source_project|ttl_days|note)\b/.test(message)
+    || /^(参数必须|请输入要搜索|搜索问题不能超过|topK |origin |未知操作)/.test(message)) {
+    return 400
+  }
+  return 502
+}
+
+/** 前端面板的同源 Host API：POST { action: 'status' | 'search' | 'save', ... }。 */
+export async function handleAgentMemHubWebApi(rawConfig, req, res) {
+  const config = resolveConfig(rawConfig)
+  if (req.method !== 'POST') {
+    res.setHeader?.('allow', 'POST')
+    sendJsonResponse(res, 405, { ok: false, error: '只支持 POST' })
+    return
+  }
+  if (!isTrustedWebRequest(req)) {
+    sendJsonResponse(res, 403, { ok: false, error: 'forbidden' })
+    return
+  }
+  const body = await readJsonBody(req)
+  if (!body.ok) {
+    sendJsonResponse(res, body.status, { ok: false, error: body.error })
+    return
+  }
+  if (!isRecord(body.value)) {
+    sendJsonResponse(res, 400, { ok: false, error: '请求体必须是 JSON 对象' })
+    return
+  }
+
+  const controller = new AbortController()
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort()
+  }
+  res.on?.('close', onClose)
+  try {
+    const result = await runAgentMemHubUiAction(config, body.value.action, body.value, controller.signal)
+    sendJsonResponse(res, 200, { ok: true, ...result })
+  } catch (error) {
+    if (controller.signal.aborted) return
+    const message = error instanceof Error ? error.message : String(error)
+    sendJsonResponse(res, statusForUiError(message), { ok: false, error: message })
+  } finally {
+    res.removeListener?.('close', onClose)
+  }
 }
 
 /** 构造包装工具定义（不注册，便于单测）。 */
@@ -515,5 +677,20 @@ export function apply(ctx, rawConfig) {
       () => ctx.tools.register(createWrapperTool(config)),
       'agentmemhub-session: wrapper tool',
     )
+  }
+
+  // 前端入口的 Host API：可选依赖 webServer，CLI/无 Web 载体的组合仍可使用 A/C 工具能力。
+  const attachWebApi = (scope, webServer) => {
+    scope.effect(() => webServer.register({
+      kind: 'prefix',
+      path: WEB_API_PATH,
+      handler: (req, res) => handleAgentMemHubWebApi(config, req, res),
+    }), 'agentmemhub-session: web API')
+  }
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], scope => attachWebApi(scope, scope.webServer))
+  } else if (typeof ctx.get === 'function') {
+    const webServer = ctx.get('webServer')
+    if (webServer !== undefined) attachWebApi(ctx, webServer)
   }
 }
