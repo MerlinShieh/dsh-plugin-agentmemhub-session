@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "AgentMemHub 会话上下文",
-    "description": "适用于 DSH >=0.4.0-rc.1。让 AgentMemHub 直写记忆稳定记下写入方 DSH 会话：在系统提示中动态给出当前会话 ID，并注册 agentmemhub_memory_save 包装工具，从调用方 Agent 的 session.id 自动填充 source_session_id（模型无需也不能指定）。启用后左侧导航会出现 AgentMemHub 入口，打开可语义搜索记忆、写入新记忆并检查引擎状态；面板与工具共用插件自有的 AgentMemHub stdio MCP 通道，兼容 DSH Auto 自动审查，不依赖 8086 Web 服务。不自动填写 source_project，不隐藏原生 memory_save，也不修改历史记忆或 Wiki 分桶。默认 mode=both；可在插件配置中切换 prompt（仅提示）或 wrapper（仅包装工具）。"
+    "description": "AgentMemHub 的 DSH 集成插件（适用于 DSH >=0.4.0-rc.1），强依赖 AgentMemHub 主项目，不能独立运行。让 AgentMemHub 直写记忆稳定记下写入方 DSH 会话：在系统提示中动态给出当前会话 ID，并注册 agentmemhub_memory_save 包装工具，从调用方 Agent 的 session.id 自动填充 source_session_id（模型无需也不能指定）。启用后左侧导航会出现 AgentMemHub 入口，打开可语义搜索记忆、写入新记忆并检查引擎状态；面板与工具共用插件自有的 AgentMemHub stdio MCP 通道，兼容 DSH Auto 自动审查，不依赖 8086 Web 服务。不自动填写 source_project，不隐藏原生 memory_save，也不修改历史记忆或 Wiki 分桶。默认 mode=both；可在插件配置中切换 prompt（仅提示）或 wrapper（仅包装工具）。"
   }
 }

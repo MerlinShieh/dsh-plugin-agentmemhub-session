@@ -1,8 +1,22 @@
 # dsh-plugin-agentmemhub-session
 
+[English](README.en.md) | 中文
+
 DSH 插件（Host + Web 客户端）：让 AgentMemHub 直写记忆稳定带上**写入方 DSH 会话的真实 ID**，不再依赖服务端“扫描最近活跃会话”的推断；同时在左侧导航提供 **AgentMemHub 记忆** 面板，用于搜索、写入和检查状态。
 
-适用 DSH：`>=0.4.0-rc.1 <0.5.0-0`（`engines.dsh` 已声明）。Node：`>=20`。无运行时依赖、无额外常驻服务或端口。
+> ⚠️ **强依赖 AgentMemHub 主项目，不能独立运行。** 本插件是 [AgentMemHub](https://github.com/MerlinShieh/AgentMemHub) 的 DSH 集成组件，自身不包含记忆存储、检索或评分实现。没有安装并配置好 AgentMemHub 主项目（能运行 `python -m agentmemhub mcp`）时，插件虽然可能被加载，但记忆写入/搜索/状态功能都无法工作。
+
+适用 DSH：`>=0.4.0-rc.1 <0.5.0-0`（`engines.dsh` 已声明）。Node：`>=20`。插件包本身无 npm 运行时依赖、无额外常驻服务或端口；但运行时强依赖 AgentMemHub 的 MCP stdio 服务。
+
+![图标](icon.svg)
+
+## 依赖关系（强绑定 AgentMemHub 主项目）
+
+- **主项目**：[MerlinShieh/AgentMemHub](https://github.com/MerlinShieh/AgentMemHub)（当前按 `feat/slim-4.0` 实现与验证）。本插件只是它在 DSH 侧的会话身份适配与前端入口，不是独立产品。
+- **运行时前置**：AgentMemHub 主项目已安装，其 Python 环境能执行 `python -m agentmemhub mcp`；插件配置中的 `mcpCommand` / `mcpArgs` / `mcpCwd` 指向该主项目（仓库内 `cordis.patch.yml` 填的是作者本机路径，换机器/换目录需修改）。
+- **原生回退工具**：DSH 的 `agentmemhub` MCP server 仍需按 AgentMemHub 主项目文档配置（插件不负责启动/托管它）。包装工具与面板则使用插件自有的 stdio MCP 连接，同样依赖主项目。
+- **不做降级存储**：主项目不可用时，插件不会改用本地文件、独立数据库或其它记忆引擎；只会明确报错。
+- **是否需要 8086 Web 服务**：不需要。面板与工具经 stdio MCP 调用主项目，8086 Web 服务关闭也能工作；但主项目本身及 `agentmemhub` 模块仍必须存在且可运行。
 
 ## 它做什么
 
@@ -46,9 +60,31 @@ DSH 插件（Host + Web 客户端）：让 AgentMemHub 直写记忆稳定带上*
 
 ## 安装
 
-在 DSH 中打开 **Plugins（插件）→ Add plugin（添加插件）**，选择本目录（`dsh-plugin-agentmemhub-session`）即可。也可以由宿主用插件管理器 `install_bundle` 安装该本地目录；安装后改动会在下一次 profile 重组合时生效。
+> **先决条件**：先安装并配置 AgentMemHub 主项目（见其 README），确认 `python -m agentmemhub mcp` 可运行，并在 DSH 里配置好 `agentmemhub` MCP server。然后安装本插件，并把配置里的 `mcpCommand` / `mcpCwd` 指向你的 AgentMemHub 安装目录。
 
-包已在 `package.json` 导出 `./locale/*.json` 与 `./icon`，插件管理器可读取标题、描述与图标。
+> ⚠️ **装完必须启用**：安装只把包加入 profile，不一定自动启用；请到 **设置 → 插件** 打开 `dsh-plugin-agentmemhub-session` 开关（官方插件管理器 / `plugin_manager` 会代为启用）。
+
+### 方式一：GitHub（推荐）
+
+```bash
+dsh plugin --profile <profile> add "github:MerlinShieh/dsh-plugin-agentmemhub-session"
+```
+
+### 方式二：Release tarball（离线 / 内网）
+
+```bash
+dsh plugin --profile <profile> add https://github.com/MerlinShieh/dsh-plugin-agentmemhub-session/releases/download/v0.2.0/dsh-plugin-agentmemhub-session-0.2.0.tgz
+```
+
+### 方式三：官方桌面版（设置页）
+
+官方桌面版独占 `desktop` profile：请在 **设置 → 插件 → 添加插件** 填入上面任一种安装源（或本地目录），再打开插件开关。也可以直接使用 `plugin_manager` 的 `install_bundle`。
+
+### 方式四：本地路径（开发迭代）
+
+在 DSH 中打开 **Plugins（插件）→ Add plugin（添加插件）** 选择本目录；或由插件管理器 `install_bundle` 安装本地目录。修改源码后，在插件页停用再启用可重新加载（宿主代码改动可能需要重启应用）。
+
+包已在 `package.json` 导出 `./client`、`./locale/*.json` 与 `./icon`，插件管理器可读取标题、描述与图标。
 
 ## 配置
 
@@ -79,14 +115,14 @@ DSH 插件（Host + Web 客户端）：让 AgentMemHub 直写记忆稳定带上*
 | `memoryToolName` | `mcp__agentmemhub__memory_save` | A 提示中给出的原生工具名（原生回退时使用）；更换 MCP `serverName` 时同步修改。 |
 | `wrapperToolName` | `agentmemhub_memory_save` | 包装工具名，不能与 `memoryToolName` 相同。 |
 | `sectionOrder` | `3150` | 提示段顺序，位于 `MCP_SERVERS`（3100）之后。 |
-| `mcpCommand` | `''` | AgentMemHub 的 Python 可执行文件；包装工具与前端面板使用时必须配置（仓库内的 patch 已填好本机路径）。 |
+| `mcpCommand` | `''` | **必填**，AgentMemHub 主项目的 Python 可执行文件；包装工具与前端面板都依赖它（仓库内的 patch 已填好作者本机路径，部署到其它机器请修改）。 |
 | `mcpArgs` | `['-m','agentmemhub','mcp']` | stdio MCP 子进程参数。 |
 | `mcpCwd` | `''` | 子进程工作目录，建议设为 AgentMemHub 程序根，便于定位配置/数据目录。 |
 | `mcpEnv` | `{}` | 追加环境变量；插件始终额外设置 `PYTHONIOENCODING=utf-8` 与 `PYTHONUTF8=1`。 |
 | `mcpRawToolName` | `memory_save` | MCP 原始工具名（不是 DSH 的 `mcp__...` 命名空间名）。 |
 | `mcpCallTimeoutMs` | `120000` | 单次 MCP 调用超时（1–600000 毫秒）。 |
 
-配置错误（未知 mode、非法工具名、相同工具名、非数字顺序、非法 mcp 配置）会在插件激活时直接报错；`mcpCommand` 为空时 A 仍会注入，但调用包装工具会明确报“MCP 通道未配置”。
+配置错误（未知 mode、非法工具名、相同工具名、非数字顺序、非法 mcp 配置）会在插件激活时直接报错；`mcpCommand` 为空时 A 仍会注入，但调用包装工具/打开面板会明确报“MCP 通道未配置”。再次强调：`mcpCommand` 必须指向 **AgentMemHub 主项目**的 Python 环境。
 
 ## 与 `save-memory` Skill 配合
 

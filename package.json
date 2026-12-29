@@ -2,9 +2,17 @@
   "name": "dsh-plugin-agentmemhub-session",
   "version": "0.2.0",
   "private": true,
-  "description": "DSH AgentMemHub 插件：注入当前会话 ID，提供自动绑定来源的 agentmemhub_memory_save 工具，并在左侧导航与主面板提供记忆搜索、写入和状态检查。DSH AgentMemHub plugin: injects the current session ID, exposes a wrapper save tool that binds source_session_id, and adds a sidebar entry and main panel for memory search, writes and status.",
+  "description": "AgentMemHub 的 DSH 集成插件（强依赖 AgentMemHub 主项目，不能独立运行）：注入当前会话 ID，提供自动绑定来源的 agentmemhub_memory_save 工具，并在左侧导航与主面板提供记忆搜索、写入和状态检查。DSH integration plugin for AgentMemHub (requires the AgentMemHub main project; cannot run standalone): injects the current session ID, exposes a wrapper save tool that binds source_session_id, and adds a sidebar entry and main panel for memory search, writes and status.",
   "license": "MIT",
   "author": "MerlinShieh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MerlinShieh/dsh-plugin-agentmemhub-session.git"
+  },
+  "homepage": "https://github.com/MerlinShieh/dsh-plugin-agentmemhub-session#readme",
+  "bugs": {
+    "url": "https://github.com/MerlinShieh/dsh-plugin-agentmemhub-session/issues"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -22,6 +30,7 @@
     "locale",
     "icon.svg",
     "README.md",
+    "README.en.md",
     "LICENSE"
   ],
   "keywords": [
@@ -30,8 +39,10 @@
     "dsh",
     "dsh-plugin",
     "agentmemhub",
+    "agentmemhub-dsh",
     "session-context",
-    "memory"
+    "memory",
+    "dsh-integration"
   ],
   "engines": {
     "node": ">=20",
