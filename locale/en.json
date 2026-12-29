@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AgentMemHub session context",
+    "description": "For DSH >=0.4.0-rc.1. Makes direct AgentMemHub memory writes reliably record the DSH session that wrote them: it injects the current session ID into the system prompt and registers the agentmemhub_memory_save wrapper tool, which fills source_session_id from the calling agent's session.id (the model cannot override it). The wrapper writes through its own AgentMemHub stdio MCP channel, so it works with DSH's Auto permission preset and its automatic review without nesting a second DSH tool call. It does not auto-fill source_project, hide the native memory_save tool, or rewrite historical memories or Wiki buckets. Default mode=both; switch to prompt (prompt only) or wrapper (wrapper tool only) in plugin configuration."
+  }
+}

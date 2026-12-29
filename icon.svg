@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img" aria-label="AgentMemHub session context">
+  <rect x="8" y="4.5" width="18" height="24" rx="4" fill="#EAF2FF" stroke="#3B6FD8" stroke-width="2"/>
+  <path d="M12.5 11.5h9M12.5 16h9M12.5 20.5h5.5" stroke="#6E93E8" stroke-width="2" stroke-linecap="round"/>
+  <path d="M20.5 25.5h8a2.5 2.5 0 0 1 0 5h-8a2.5 2.5 0 0 1 0-5Z" fill="#2F5FD0"/>
+  <circle cx="21.5" cy="28" r="1.15" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,24 @@
+# dsh-plugin-agentmemhub-session：AgentMemHub 会话上下文注入。
+# mode: prompt（仅 A：系统提示注入）| wrapper（仅 C：包装工具）| both（A+C，推荐）
+# memoryToolName 必须与当前 MCP serverName 对应的原生工具名一致；更换 serverName 时只改这里。
+- insert:
+    - id: agentmemhub-session
+      name: 'dsh-plugin-agentmemhub-session'
+      config:
+        mode: both
+        memoryToolName: mcp__agentmemhub__memory_save
+        wrapperToolName: agentmemhub_memory_save
+        sectionOrder: 3150
+        # C2：包装工具通过插件自有的 stdio MCP 通道调用 AgentMemHub 的 memory_save。
+        # 下面的路径/目录对应本机 AgentMemHub 安装；换机器或换仓库位置时改这里。
+        mcpCommand: 'D:\data\vibeCoding\Agent_Memory\AgentMemHub\.venv\Scripts\python.exe'
+        mcpArgs:
+          - -m
+          - agentmemhub
+          - mcp
+        mcpCwd: 'D:\data\vibeCoding\Agent_Memory\AgentMemHub'
+        mcpEnv:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
+        mcpRawToolName: memory_save
+        mcpCallTimeoutMs: 120000
