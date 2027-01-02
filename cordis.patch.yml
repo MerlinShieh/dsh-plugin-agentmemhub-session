@@ -11,12 +11,12 @@
         sectionOrder: 3150
         # C2：包装工具通过插件自有的 stdio MCP 通道调用 AgentMemHub 的 memory_save。
         # 下面的路径/目录对应本机 AgentMemHub 安装；换机器或换仓库位置时改这里。
-        mcpCommand: 'D:\data\vibeCoding\Agent_Memory\AgentMemHub\.venv\Scripts\python.exe'
+        mcpCommand: '/Users/merlin/vibeCoding/AgentMemHub/.venv/bin/python'
         mcpArgs:
           - -m
           - agentmemhub
           - mcp
-        mcpCwd: 'D:\data\vibeCoding\Agent_Memory\AgentMemHub'
+        mcpCwd: '/Users/merlin/vibeCoding/AgentMemHub'
         mcpEnv:
           PYTHONIOENCODING: utf-8
           PYTHONUTF8: '1'
